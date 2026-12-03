@@ -40,7 +40,7 @@ import org.slf4j.Logger;
 import org.springframework.orm.hibernate5.SpringSessionContext;
 
 @RunWith(PowerMockRunner.class)
-@PowerMockIgnore({ "javax.management.*" })
+@PowerMockIgnore({ "javax.management.*", "javax.xml.*", "org.xml.*", "org.w3c.*", "com.sun.org.apache.*" })
 @PrepareForTest({ SpringSessionContext.class, Daemon.class, Util.class })
 public class DataFilterSessionContextTest {
 	

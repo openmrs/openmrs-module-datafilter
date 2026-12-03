@@ -47,7 +47,7 @@ import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 
 @RunWith(PowerMockRunner.class)
-@PowerMockIgnore({ "javax.management.*" })
+@PowerMockIgnore({ "javax.management.*", "javax.xml.*", "org.xml.*", "org.w3c.*", "com.sun.org.apache.*" })
 @PrepareForTest({ Util.class, OpenmrsClassLoader.class })
 public class DataFilterSessionFactoryBeanTest {
 	

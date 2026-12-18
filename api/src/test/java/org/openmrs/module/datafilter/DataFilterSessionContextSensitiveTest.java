@@ -17,29 +17,17 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.hibernate.Session;
-import org.hibernate.context.spi.CurrentSessionContext;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
-import org.junit.Before;
 import org.junit.Test;
 import org.openmrs.api.context.Context;
 import org.openmrs.module.datafilter.impl.BaseFilterTest;
 import org.openmrs.module.datafilter.registration.HibernateFilterRegistration;
-import org.powermock.reflect.Whitebox;
 import org.springframework.beans.factory.annotation.Autowired;
 
 public class DataFilterSessionContextSensitiveTest extends BaseFilterTest {
 	
 	@Autowired
 	private SessionFactoryImplementor sessionFactory;
-	
-	private CurrentSessionContext currentSessionContext;
-	
-	@Before
-	public void setup() {
-		if (currentSessionContext == null) {
-			currentSessionContext = Whitebox.getInternalState(sessionFactory, CurrentSessionContext.class);
-		}
-	}
 	
 	@Test
 	public void currentSession_shouldNotEnableFiltersForWhichTheAuthenticatedUserHasASpecificByPassPrivilege() {
@@ -50,7 +38,7 @@ public class DataFilterSessionContextSensitiveTest extends BaseFilterTest {
 		disabledFilters
 		        .forEach(filterName -> Context.addProxyPrivilege(filterName + DataFilterConstants.BYPASS_PRIV_SUFFIX));
 		
-		Session session = currentSessionContext.currentSession();
+		Session session = sessionFactory.getCurrentSession();
 		
 		List<HibernateFilterRegistration> filters = Util.getHibernateFilterRegistrations();
 		List<String> enabledFilterNames = filters.stream().filter(f -> !disabledFilters.contains(f.getName()))

@@ -10,6 +10,7 @@
 package org.openmrs.module.datafilter.impl.api.db.hibernate;
 
 import static org.hamcrest.CoreMatchers.equalTo;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
@@ -19,8 +20,7 @@ import static org.openmrs.module.datafilter.impl.ImplConstants.ENC_TYPE_PRIV_BAS
 import static org.openmrs.module.datafilter.impl.ImplConstants.ENC_TYPE_PRIV_BASED_FILTER_NAME_PREFIX;
 import static org.openmrs.module.datafilter.impl.ImplConstants.LOCATION_BASED_FILTER_NAME_ENCOUNTER;
 import static org.openmrs.module.datafilter.impl.ImplConstants.LOCATION_BASED_FILTER_NAME_PREFIX;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
-import static org.powermock.api.mockito.PowerMockito.when;
+import static org.mockito.Mockito.when;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -39,7 +39,9 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.ExpectedException;
 import org.junit.runner.RunWith;
-import org.mockito.Matchers;
+import org.mockito.Mock;
+import org.mockito.MockedStatic;
+import org.mockito.junit.MockitoJUnitRunner;
 import org.openmrs.Encounter;
 import org.openmrs.EncounterType;
 import org.openmrs.Location;
@@ -48,7 +50,7 @@ import org.openmrs.Patient;
 import org.openmrs.Role;
 import org.openmrs.User;
 import org.openmrs.Visit;
-import org.openmrs.api.AdministrationService;
+import org.openmrs.api.db.AdministrationDAO;
 import org.openmrs.api.context.Context;
 import org.openmrs.api.context.ContextAuthenticationException;
 import org.openmrs.api.context.Daemon;
@@ -56,38 +58,42 @@ import org.openmrs.module.datafilter.DataFilterConstants;
 import org.openmrs.module.datafilter.Util;
 import org.openmrs.module.datafilter.impl.AccessUtil;
 import org.openmrs.module.datafilter.impl.ImplConstants;
-import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.modules.junit4.PowerMockRunner;
 
-@RunWith(PowerMockRunner.class)
-@PowerMockIgnore({ "javax.management.*", "javax.xml.*", "org.xml.*", "org.w3c.*", "com.sun.org.apache.*" })
-@PrepareForTest({ AccessUtil.class, Util.class, Context.class, Daemon.class })
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class AccessInterceptorTest {
+	
+	@Mock
+	private MockedStatic<Context> contextMock;
+	
+	@Mock
+	private MockedStatic<AccessUtil> accessUtilMock;
+	
+	@Mock
+	private MockedStatic<Util> utilMock;
+	
+	@Mock
+	private MockedStatic<Daemon> daemonMock;
 	
 	private AccessInterceptor interceptor = new AccessInterceptor();
 	
 	@Rule
 	public ExpectedException ee = ExpectedException.none();
 	
-	private AdministrationService adminService = null;
+	private AdministrationDAO adminDAO = null;
 	
 	private String threadName;
 	
 	@Before
 	public void beforeEachMethod() {
 		threadName = Thread.currentThread().getName();
-		mockStatic(Context.class);
-		mockStatic(AccessUtil.class);
-		mockStatic(Util.class);
-		adminService = mock(AdministrationService.class);
-		when(Context.getAdministrationService()).thenReturn(adminService);
+		adminDAO = mock(AdministrationDAO.class);
+		when(Context.getRegisteredComponent("adminDAO", AdministrationDAO.class)).thenReturn(adminDAO);
 		SessionFactory sf = mock(SessionFactory.class);
 		when(sf.getCurrentSession()).thenReturn(mock(Session.class));
 		when(Context.getRegisteredComponents(eq(SessionFactory.class))).thenReturn(Collections.singletonList(sf));
 		when(Util.skipFilter(anyString())).thenCallRealMethod();
 		when(Util.isFilterDisabled(anyString())).thenReturn(false);
-		when(adminService.getGlobalProperty(eq(ImplConstants.GP_RUN_IN_STRICT_MODE))).thenReturn("true");
+		when(adminDAO.getGlobalProperty(eq(ImplConstants.GP_RUN_IN_STRICT_MODE))).thenReturn("true");
 	}
 	
 	@After
@@ -122,7 +128,6 @@ public class AccessInterceptorTest {
 	
 	@Test
 	public void onLoad_shouldPassForTheDaemonThread() {
-		mockStatic(Daemon.class);
 		when(Daemon.isDaemonThread()).thenReturn(true);
 		interceptor.onLoad(null, null, null, null, null);
 	}
@@ -147,7 +152,7 @@ public class AccessInterceptorTest {
 	
 	@Test
 	public void onLoad_shouldPassIfTheInterceptorIsDisabled() {
-		when(adminService.getGlobalProperty(eq(ImplConstants.GP_RUN_IN_STRICT_MODE))).thenReturn("false");
+		when(adminDAO.getGlobalProperty(eq(ImplConstants.GP_RUN_IN_STRICT_MODE))).thenReturn("false");
 		interceptor.onLoad(new Patient(), null, null, null, null);
 	}
 	
@@ -174,8 +179,8 @@ public class AccessInterceptorTest {
 		when(Util.isFilterDisabled(startsWith(LOCATION_BASED_FILTER_NAME_PREFIX))).thenReturn(true);
 		final String privilege = "Some Privilege";
 		final Integer encounterTypeId = 5000;
-		when(AccessUtil.getViewPrivilege(Matchers.eq(encounterTypeId))).thenReturn(privilege);
-		when(user.hasPrivilege(Matchers.eq(privilege))).thenReturn(false);
+		when(AccessUtil.getViewPrivilege(eq(encounterTypeId))).thenReturn(privilege);
+		when(user.hasPrivilege(eq(privilege))).thenReturn(false);
 		ee.expect(ContextAuthenticationException.class);
 		ee.expectMessage(equalTo(ImplConstants.ILLEGAL_RECORD_ACCESS_MESSAGE));
 		EncounterType encType = new EncounterType();
@@ -201,7 +206,7 @@ public class AccessInterceptorTest {
 		when(Util.isFilterDisabled(startsWith(LOCATION_BASED_FILTER_NAME_PREFIX))).thenReturn(true);
 		when(Context.getAuthenticatedUser()).thenReturn(user);
 		final Integer encounterTypeId = 1;
-		when(AccessUtil.getViewPrivilege(Matchers.eq(encounterTypeId))).thenReturn(null);
+		when(AccessUtil.getViewPrivilege(eq(encounterTypeId))).thenReturn(null);
 		interceptor.onLoad(new Encounter(), null, new Object[] { new EncounterType(encounterTypeId) },
 		    new String[] { "encounterType" }, null);
 	}
@@ -217,11 +222,11 @@ public class AccessInterceptorTest {
 		when(Util.isFilterDisabled(startsWith(LOCATION_BASED_FILTER_NAME_PREFIX))).thenReturn(true);
 		final String privilege = "Some Privilege";
 		final Integer encounterTypeId = 5000;
-		when(AccessUtil.getViewPrivilege(Matchers.eq(encounterTypeId))).thenReturn(privilege);
-		when(user.hasPrivilege(Matchers.eq(privilege))).thenReturn(false);
+		when(AccessUtil.getViewPrivilege(eq(encounterTypeId))).thenReturn(privilege);
+		when(user.hasPrivilege(eq(privilege))).thenReturn(false);
 		ee.expect(ContextAuthenticationException.class);
 		ee.expectMessage(equalTo(ImplConstants.ILLEGAL_RECORD_ACCESS_MESSAGE));
-		when(AccessUtil.getEncounterTypeId(Matchers.eq(encounterId))).thenReturn(encounterTypeId);
+		when(AccessUtil.getEncounterTypeId(eq(encounterId))).thenReturn(encounterTypeId);
 		interceptor.onLoad(new Obs(), obsId, new Object[] { new Encounter(encounterId) }, new String[] { "encounter" },
 		    new Type[] { new ManyToOneType((TypeFactory.TypeScope) null, null) });
 	}
@@ -236,8 +241,8 @@ public class AccessInterceptorTest {
 		when(Util.isFilterDisabled(startsWith(LOCATION_BASED_FILTER_NAME_PREFIX))).thenReturn(true);
 		final String privilege = "Some Privilege";
 		final Integer encounterTypeId = 5000;
-		when(AccessUtil.getViewPrivilege(Matchers.eq(encounterTypeId))).thenReturn(privilege);
-		when(user.hasPrivilege(Matchers.eq(privilege))).thenReturn(false);
+		when(AccessUtil.getViewPrivilege(eq(encounterTypeId))).thenReturn(privilege);
+		when(user.hasPrivilege(eq(privilege))).thenReturn(false);
 		ee.expect(ContextAuthenticationException.class);
 		ee.expectMessage(equalTo(ImplConstants.ILLEGAL_RECORD_ACCESS_MESSAGE));
 		Encounter e = new Encounter();
@@ -249,7 +254,7 @@ public class AccessInterceptorTest {
 	@Test
 	public void onLoad_shouldPassIfTheTheObsBelongsToNoEncounter() {
 		when(Util.isFilterDisabled(startsWith(LOCATION_BASED_FILTER_NAME_PREFIX))).thenReturn(true);
-		when(AccessUtil.getViewPrivilege(Matchers.any())).thenReturn("Some Privilege");
+		when(AccessUtil.getViewPrivilege(any())).thenReturn("Some Privilege");
 		interceptor.onLoad(new Obs(), null, new Object[] { null }, new String[] { "encounter" }, null);
 	}
 	
@@ -301,7 +306,7 @@ public class AccessInterceptorTest {
 	
 	@Test
 	public void onLoad_shouldPassWhenLoadingAnEntityFromAHibernateSearchIndexLoaderThread() {
-		Thread.currentThread().setName(AccessInterceptor.SEARCH_LOADER_THREAD_NAME_PREFIX + "-test");
+		Thread.currentThread().setName("Hibernate Search - Mass indexing - PersonName - Entity loading - 0");
 		interceptor.onLoad(new Encounter(), null, null, null, null);
 	}
 	

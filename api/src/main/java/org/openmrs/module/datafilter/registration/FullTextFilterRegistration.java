@@ -9,46 +9,32 @@
  */
 package org.openmrs.module.datafilter.registration;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import org.openmrs.module.datafilter.FullTextFilterPredicateProvider;
+import org.openmrs.module.datafilter.impl.PatientIdFullTextFilter;
+import org.openmrs.util.OpenmrsClassLoader;
+
+@JsonIgnoreProperties("cacheMode")
 public class FullTextFilterRegistration extends FilterRegistration<FilterParameter> {
 	
-	private Class implClass;
+	private final FullTextFilterPredicateProvider provider;
 	
-	private String cacheMode;
-	
-	/**
-	 * Gets the implClass
-	 *
-	 * @return the implClass
-	 */
-	public Class getImplClass() {
-		return implClass;
+	@JsonCreator
+	public FullTextFilterRegistration(@JsonProperty(value = "implClass", required = true) String implClass)
+	        throws ReflectiveOperationException {
+		// Sample Patients 1.5 supplies the same field and patientIds parameters, but its
+		// factory references Lucene 5 and cannot be loaded by the Core 2.8 class loader.
+		if ("org.faimer.module.samplepatients.datafilter.PatientFullTextSearchFilter".equals(implClass)) {
+			provider = new PatientIdFullTextFilter();
+		} else {
+			provider = OpenmrsClassLoader.getInstance().loadClass(implClass)
+			        .asSubclass(FullTextFilterPredicateProvider.class).getDeclaredConstructor().newInstance();
+		}
 	}
 	
-	/**
-	 * Sets the implClass
-	 *
-	 * @param implClass the implClass to set
-	 */
-	public void setImplClass(Class implClass) {
-		this.implClass = implClass;
+	public FullTextFilterPredicateProvider getProvider() {
+		return provider;
 	}
-	
-	/**
-	 * Gets the cacheMode
-	 *
-	 * @return the cacheMode
-	 */
-	public String getCacheMode() {
-		return cacheMode;
-	}
-	
-	/**
-	 * Sets the cacheMode
-	 *
-	 * @param cacheMode the cacheMode to set
-	 */
-	public void setCacheMode(String cacheMode) {
-		this.cacheMode = cacheMode;
-	}
-	
 }

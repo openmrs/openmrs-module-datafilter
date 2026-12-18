@@ -13,13 +13,12 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.Matchers.anyString;
-import static org.mockito.Matchers.eq;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.openmrs.module.datafilter.DataFilterConstants.BYPASS_PRIV_SUFFIX;
 import static org.openmrs.module.datafilter.DataFilterConstants.MODULE_ID;
 import static org.openmrs.module.datafilter.Util.getDocumentBuilder;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -34,14 +33,13 @@ import javax.xml.xpath.XPath;
 import javax.xml.xpath.XPathExpressionException;
 import javax.xml.xpath.XPathFactory;
 
-import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.hibernate.annotations.FilterDef;
-import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
-import org.mockito.MockitoAnnotations;
+import org.mockito.MockedStatic;
+import org.mockito.junit.MockitoJUnitRunner;
 import org.openmrs.Concept;
 import org.openmrs.EncounterType;
 import org.openmrs.Location;
@@ -51,16 +49,13 @@ import org.openmrs.module.datafilter.annotations.FilterDefAnnotation;
 import org.openmrs.module.datafilter.registration.HibernateFilterParameter;
 import org.openmrs.module.datafilter.registration.HibernateFilterRegistration;
 import org.openmrs.util.OpenmrsClassLoader;
-import org.powermock.api.mockito.PowerMockito;
-import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.modules.junit4.PowerMockRunner;
 import org.w3c.dom.Document;
 
-@RunWith(PowerMockRunner.class)
-@PowerMockIgnore({ "javax.management.*", "javax.xml.*", "org.xml.*", "org.w3c.*", "com.sun.org.apache.*" })
-@PrepareForTest({ Context.class, FileUtils.class })
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class UtilTest {
+	
+	@Mock
+	private MockedStatic<Context> contextMock;
 	
 	private static final String TEST_HIBERNATE_CFG_FILE = "testHibernateCfg.xml";
 	
@@ -96,11 +91,6 @@ public class UtilTest {
 	public static boolean elementExists(Object doc, String path, String attribName, String attribValue)
 	        throws XPathExpressionException {
 		return getCount(doc, path + "[@" + attribName + "='" + attribValue + "']") > 0;
-	}
-	
-	@Before
-	public void setup() {
-		MockitoAnnotations.initMocks(this);
 	}
 	
 	@Test
@@ -190,7 +180,6 @@ public class UtilTest {
 	
 	@Test
 	public void updateResourceLocation_shouldReplaceMappingResourceLocationsWithFileLocations() throws Exception {
-		mockStatic(FileUtils.class);
 		String expectedFilePath = "/tmp/path/" + MODULE_ID + "/" + TEST_LOCATION_HBM_FILE;
 		ByteArrayOutputStream out = new ByteArrayOutputStream();
 		InputStream in = OpenmrsClassLoader.getInstance().getResourceAsStream(TEST_HIBERNATE_CFG_FILE);
@@ -207,7 +196,6 @@ public class UtilTest {
 	
 	@Test
 	public void isFilterDisabled_shouldReturnFalseIfTheDisableGPForTheFilterIsNotSet() {
-		mockStatic(Context.class);
 		when(Context.getRegisteredComponent("adminDAO", AdministrationDAO.class)).thenReturn(adminDAO);
 		when(adminDAO.executeSQL(anyString(), eq(true))).thenReturn(Collections.emptyList());
 		assertFalse(Util.isFilterDisabled("someFilter"));
@@ -215,7 +203,6 @@ public class UtilTest {
 	
 	@Test
 	public void isFilterDisabled_shouldReturnFalseIfTheDisableGPForTheFilterIsSetToFalse() {
-		mockStatic(Context.class);
 		when(Context.getRegisteredComponent("adminDAO", AdministrationDAO.class)).thenReturn(adminDAO);
 		List<List<Object>> expectedRows = Collections.singletonList(Collections.singletonList("false"));
 		when(adminDAO.executeSQL(anyString(), eq(true))).thenReturn(expectedRows);
@@ -224,7 +211,6 @@ public class UtilTest {
 	
 	@Test
 	public void isFilterDisabled_shouldReturnTrueIfTheDisableGPForTheFilterISetToTrue() {
-		mockStatic(Context.class);
 		when(Context.getRegisteredComponent("adminDAO", AdministrationDAO.class)).thenReturn(adminDAO);
 		List<List<Object>> expectedRows = Collections.singletonList(Collections.singletonList("true"));
 		when(adminDAO.executeSQL(anyString(), eq(true))).thenReturn(expectedRows);
@@ -233,14 +219,12 @@ public class UtilTest {
 	
 	@Test
 	public void skipFilter_shouldReturnFalseIfTheFilterIsNotDisabledAndTheUserHasNoByPassPrivilege() {
-		mockStatic(Context.class);
 		when(Context.getRegisteredComponent("adminDAO", AdministrationDAO.class)).thenReturn(adminDAO);
 		assertFalse(Util.skipFilter("someFilter"));
 	}
 	
 	@Test
 	public void skipFilter_shouldReturnTrueIfTheFilterIsDisabled() {
-		mockStatic(Context.class);
 		when(Context.getRegisteredComponent("adminDAO", AdministrationDAO.class)).thenReturn(adminDAO);
 		List<List<Object>> expectedRows = Collections.singletonList(Collections.singletonList("true"));
 		when(adminDAO.executeSQL(anyString(), eq(true))).thenReturn(expectedRows);
@@ -250,11 +234,10 @@ public class UtilTest {
 	
 	@Test
 	public void skipFilter_shouldReturnTrueIfTheUserHasTheIndividualFilterByPassPrivilege() {
-		mockStatic(Context.class);
 		when(Context.getRegisteredComponent("adminDAO", AdministrationDAO.class)).thenReturn(adminDAO);
 		final String filterName = "someFilter";
-		PowerMockito.when(Context.isAuthenticated()).thenReturn(true);
-		PowerMockito.when(Context.hasPrivilege(filterName + BYPASS_PRIV_SUFFIX)).thenReturn(true);
+		when(Context.isAuthenticated()).thenReturn(true);
+		when(Context.hasPrivilege(filterName + BYPASS_PRIV_SUFFIX)).thenReturn(true);
 		assertTrue(Util.skipFilter("someFilter"));
 	}
 	

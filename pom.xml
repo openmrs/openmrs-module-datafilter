@@ -46,7 +46,7 @@
     
     <properties>
         <javaCompilerVersion>8</javaCompilerVersion>
-        <openmrsPlatformVersion>2.4.0</openmrsPlatformVersion>
+        <openmrsPlatformVersion>2.8.8</openmrsPlatformVersion>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <freemarkerVersion>2.3.29</freemarkerVersion>
     </properties>
@@ -194,6 +194,27 @@
         </pluginManagement>
     </build>
     
+    <profiles>
+        <profile>
+            <id>open-jdk-annotation-access</id>
+            <activation>
+                <jdk>[9,)</jdk>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <version>3.5.4</version>
+                        <configuration>
+                            <!-- Util registers Hibernate ORM annotations on Core classes and fields. -->
+                            <argLine>--add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/java.lang.reflect=ALL-UNNAMED</argLine>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+
     <repositories>
         <repository>
             <id>openmrs-repo</id>

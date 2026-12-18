@@ -24,7 +24,6 @@ import org.openmrs.Patient;
 import org.openmrs.Person;
 import org.openmrs.User;
 import org.openmrs.Visit;
-import org.openmrs.api.APIException;
 import org.openmrs.api.context.Context;
 import org.openmrs.api.context.ContextAuthenticationException;
 import org.openmrs.api.context.Daemon;
@@ -50,7 +49,7 @@ public class AccessInterceptor extends EmptyInterceptor {
 	
 	protected static final Map<Class<?>, String> encTypeBasedClassAndFiltersMap;
 	
-	protected static final String SEARCH_LOADER_THREAD_NAME_PREFIX = "Hibernate Search: entityloader";
+	private static final String SEARCH_LOADER_THREAD_NAME_PREFIX = "Hibernate Search - Mass indexing - ";
 	
 	static {
 		locationBasedClassAndFiltersMap = new HashMap();
@@ -76,27 +75,10 @@ public class AccessInterceptor extends EmptyInterceptor {
 				log.trace("Skipping AccessInterceptor for daemon thread");
 			}
 		} else {
-			boolean isAuthenticated = false;
-			
-			try {
-				if (Context.isAuthenticated()) {
-					isAuthenticated = true;
-				}
-			}
-			catch (APIException e) {
-				//Ignore
-			}
-			
-			boolean isSearchIndexLoaderThread = false;
-			if (!isAuthenticated) {
-				if (Thread.currentThread().getName().startsWith(SEARCH_LOADER_THREAD_NAME_PREFIX)) {
-					//Allow an entity being loaded from a thread created by the hibernate indexer since there will ne no
-					//UserContext object on the current thread otherwise an exception would be thrown.
-					isSearchIndexLoaderThread = true;
-				}
-			}
-			
-			if (isSearchIndexLoaderThread) {
+			// Search 6 mass indexing runs in worker threads without an OpenMRS user context.
+			String threadName = Thread.currentThread().getName();
+			if (threadName.startsWith(SEARCH_LOADER_THREAD_NAME_PREFIX) && threadName.contains(" - Entity loading - ")
+			        && !Context.isSessionOpen()) {
 				if (log.isTraceEnabled()) {
 					log.trace("Skipping AccessInterceptor for hibernate search entity loader");
 				}

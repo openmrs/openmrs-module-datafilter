@@ -22,6 +22,7 @@ import java.util.Date;
 import java.util.List;
 
 import org.hamcrest.Matchers;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -73,6 +74,12 @@ public class PatientLocationLinkingInterceptorTest extends BaseModuleContextSens
 	@Before
 	public void setup() {
 		enableInterceptor();
+	}
+	
+	@After
+	public void cleanUpCommittedPatients() {
+		// These tests commit to exercise the beforeTransactionCompletion callback.
+		deleteAllData();
 	}
 	
 	private void enableInterceptor() {

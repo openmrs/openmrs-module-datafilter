@@ -25,6 +25,7 @@ import org.junit.runner.RunWith;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.MockitoJUnitRunner;
+import org.openmrs.api.context.Context;
 import org.openmrs.api.context.Daemon;
 import org.openmrs.module.datafilter.registration.HibernateFilterRegistration;
 
@@ -33,6 +34,9 @@ public class DataFilterSessionContextTest {
 	
 	@Mock
 	private MockedStatic<Daemon> daemonMock;
+	
+	@Mock
+	private MockedStatic<Context> contextMock;
 	
 	@Mock
 	private MockedStatic<Util> utilMock;
@@ -46,6 +50,7 @@ public class DataFilterSessionContextTest {
 		Session mockSession = mock(Session.class);
 		Map<String, Object> sessionProperties = new HashMap<>();
 		sessionProperties.put(DataFilterConstants.MODULE_ID + "filters.applied", "true");
+		sessionProperties.put(DataFilterConstants.MODULE_ID + "filters.user", "anonymous");
 		when(mockSession.getProperties()).thenReturn(sessionProperties);
 		
 		DataFilterSessionContext sessionContext = new DataFilterSessionContext(sfImpl) {
@@ -58,6 +63,26 @@ public class DataFilterSessionContextTest {
 		
 		try (Session ignored = sessionContext.currentSession()) {
 			utilMock.verifyNoInteractions();
+		}
+	}
+	
+	@Test
+	public void currentSession_shouldReapplyFiltersWhenTheIdentityChanges() {
+		Session mockSession = mock(Session.class);
+		Map<String, Object> sessionProperties = new HashMap<>();
+		sessionProperties.put(DataFilterConstants.MODULE_ID + "filters.applied", "true");
+		sessionProperties.put(DataFilterConstants.MODULE_ID + "filters.user", "previous-user");
+		when(mockSession.getProperties()).thenReturn(sessionProperties);
+		DataFilterSessionContext sessionContext = new DataFilterSessionContext(sfImpl) {
+			
+			@Override
+			Session currentSessionInternal() {
+				return mockSession;
+			}
+		};
+		try (Session ignored = sessionContext.currentSession()) {
+			verify(mockSession).setProperty(DataFilterConstants.MODULE_ID + "filters.user", "anonymous");
+			verify(mockSession).setProperty(DataFilterConstants.MODULE_ID + "filters.applied", "true");
 		}
 	}
 	

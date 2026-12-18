@@ -47,6 +47,8 @@ public class DataFilterSessionContext extends SpringSessionContext {
 	
 	private static final String HAS_BEEN_FILTERED_PROPERTY = DataFilterConstants.MODULE_ID + "filters.applied";
 	
+	private static final String FILTERED_FOR_USER_PROPERTY = DataFilterConstants.MODULE_ID + "filters.user";
+	
 	private static final ThreadLocal<Session> tempSessionHolder = new ThreadLocal<>();
 	
 	public DataFilterSessionContext(SessionFactoryImplementor sessionFactory) {
@@ -68,23 +70,22 @@ public class DataFilterSessionContext extends SpringSessionContext {
 		
 		Session session = currentSessionInternal();
 		
-		//This method gets called many times and can slow down the system, in a web environment, every http request is
-		//processed in a separate thread, so we use make use of this session flag to ensure it gets invoked
-		//exactly once per user
+		// A session can survive a change of identity (for example, Context.becomeUser).
+		// Only reuse its filter parameters when they belong to the current user.
+		boolean daemonThread = Daemon.isDaemonThread();
+		String identity = daemonThread ? "daemon"
+		        : Context.isAuthenticated() ? Context.getAuthenticatedUser().getUserId().toString() : "anonymous";
 		Map<String, Object> sessionProperties = session.getProperties();
-		try {
-			if (Boolean.parseBoolean((String) sessionProperties.get(HAS_BEEN_FILTERED_PROPERTY))) {
-				log.trace("Skipping filter logic because filters are already set on the current session");
-				return session;
-			}
-		}
-		catch (ClassCastException ignored) {
-			// we get here if HAS_BEEN_FILTERED_PROPERTY is not a String
+		if (Boolean.TRUE.toString().equals(sessionProperties.get(HAS_BEEN_FILTERED_PROPERTY))
+		        && identity.equals(sessionProperties.get(FILTERED_FOR_USER_PROPERTY))) {
+			log.trace("Skipping filter logic because filters are already set for the current user");
+			return session;
 		}
 		
-		if (Daemon.isDaemonThread()) {
+		if (daemonThread) {
 			log.trace("Skipping enabling of filters on daemon thread");
 			disableAllFilters(session);
+			session.setProperty(FILTERED_FOR_USER_PROPERTY, identity);
 			session.setProperty(HAS_BEEN_FILTERED_PROPERTY, Boolean.TRUE.toString());
 			return session;
 		}
@@ -152,6 +153,7 @@ public class DataFilterSessionContext extends SpringSessionContext {
 			}
 		}
 		
+		session.setProperty(FILTERED_FOR_USER_PROPERTY, identity);
 		session.setProperty(HAS_BEEN_FILTERED_PROPERTY, Boolean.TRUE.toString());
 		return session;
 	}

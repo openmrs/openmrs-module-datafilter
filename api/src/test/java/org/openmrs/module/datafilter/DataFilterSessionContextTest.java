@@ -13,69 +13,40 @@ import java.util.HashMap;
 import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
-import static org.powermock.api.support.membermodification.MemberMatcher.method;
-import static org.powermock.api.support.membermodification.MemberModifier.suppress;
 
 import org.hibernate.Session;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
-import org.junit.After;
-import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
-import org.mockito.MockitoAnnotations;
+import org.mockito.MockedStatic;
+import org.mockito.junit.MockitoJUnitRunner;
 import org.openmrs.api.context.Daemon;
-import org.powermock.api.mockito.PowerMockito;
-import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.modules.junit4.PowerMockRunner;
-import org.powermock.reflect.Whitebox;
-import org.slf4j.Logger;
-import org.springframework.orm.hibernate5.SpringSessionContext;
+import org.openmrs.module.datafilter.registration.HibernateFilterRegistration;
 
-@RunWith(PowerMockRunner.class)
-@PowerMockIgnore({ "javax.management.*", "javax.xml.*", "org.xml.*", "org.w3c.*", "com.sun.org.apache.*" })
-@PrepareForTest({ SpringSessionContext.class, Daemon.class, Util.class })
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class DataFilterSessionContextTest {
+	
+	@Mock
+	private MockedStatic<Daemon> daemonMock;
+	
+	@Mock
+	private MockedStatic<Util> utilMock;
 	
 	@Mock
 	private SessionFactoryImplementor sfImpl;
 	
-	@Mock
-	private Logger mockLogger;
-	
-	private AutoCloseable mocksCloseable = null;
-	
-	@Before
-	public void setup() {
-		mocksCloseable = MockitoAnnotations.openMocks(this);
-		DataFilterSessionContext.reset();
-	}
-	
-	@After
-	public void tearDown() throws Exception {
-		mocksCloseable.close();
-	}
-	
 	@Test
 	public void currentSession_shouldSkipIfTheMethodHasAlreadyBeenCalledOnTheCurrentThread() {
-		mockStatic(Util.class);
-		suppress(method(SpringSessionContext.class, "currentSession"));
 		
 		Session mockSession = mock(Session.class);
-		when(sfImpl.openSession()).thenReturn(mockSession);
 		Map<String, Object> sessionProperties = new HashMap<>();
 		sessionProperties.put(DataFilterConstants.MODULE_ID + "filters.applied", "true");
 		when(mockSession.getProperties()).thenReturn(sessionProperties);
-		
-		Whitebox.setInternalState(DataFilterSessionContext.class, "log", mockLogger);
-		when(mockLogger.isTraceEnabled()).thenReturn(true);
 		
 		DataFilterSessionContext sessionContext = new DataFilterSessionContext(sfImpl) {
 			
@@ -86,17 +57,14 @@ public class DataFilterSessionContextTest {
 		};
 		
 		try (Session ignored = sessionContext.currentSession()) {
-			verify(mockLogger, times(1))
-			        .trace(startsWith("Skipping filter logic because filters are already set on the current session"));
+			utilMock.verifyNoInteractions();
 		}
 	}
 	
 	@Test
 	public void currentSession_shouldNotSkipIfTheMethodHasNotYetBeenCalledOnTheCurrentThread() {
-		mockStatic(Util.class);
 		final Session mockSession = mock(Session.class);
 		when(mockSession.getProperties()).thenReturn(mock(Map.class));
-		Whitebox.setInternalState(DataFilterSessionContext.class, "log", mockLogger);
 		
 		DataFilterSessionContext sessionContext = new DataFilterSessionContext(sfImpl) {
 			
@@ -113,15 +81,13 @@ public class DataFilterSessionContextTest {
 	
 	@Test
 	public void currentSession_shouldSkipIfTheMethodIsCalledOnADaemonThread() {
-		mockStatic(Daemon.class);
-		mockStatic(Util.class);
-		PowerMockito.when(Daemon.isDaemonThread()).thenReturn(true);
-		suppress(method(SpringSessionContext.class, "currentSession"));
+		when(Daemon.isDaemonThread()).thenReturn(true);
+		HibernateFilterRegistration registration = new HibernateFilterRegistration();
+		registration.setName("testFilter");
+		when(Util.getHibernateFilterRegistrations()).thenReturn(java.util.Collections.singletonList(registration));
 		
 		final Session mockSession = mock(Session.class);
 		when(mockSession.getProperties()).thenReturn(mock(Map.class));
-		
-		Whitebox.setInternalState(DataFilterSessionContext.class, "log", mockLogger);
 		
 		DataFilterSessionContext sessionContext = new DataFilterSessionContext(sfImpl) {
 			
@@ -132,7 +98,7 @@ public class DataFilterSessionContextTest {
 		};
 		
 		try (Session ignored = sessionContext.currentSession()) {
-			verify(mockLogger, times(1)).trace(startsWith("Skipping enabling of filters on daemon thread"));
+			verify(mockSession).disableFilter("testFilter");
 		}
 	}
 	

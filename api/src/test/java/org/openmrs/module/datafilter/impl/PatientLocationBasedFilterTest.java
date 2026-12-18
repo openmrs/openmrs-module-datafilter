@@ -13,20 +13,33 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import java.util.Collection;
+import java.util.Collections;
+import java.util.function.Function;
 
 import org.hibernate.Criteria;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
 import org.hibernate.criterion.Restrictions;
+import org.hibernate.search.engine.search.predicate.SearchPredicate;
+import org.hibernate.search.engine.search.predicate.dsl.SearchPredicateFactory;
+import org.hibernate.search.mapper.orm.Search;
+import org.hibernate.search.mapper.orm.session.SearchSession;
 import org.junit.Before;
 import org.junit.Ignore;
 import org.junit.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.openmrs.Location;
+import org.openmrs.PatientIdentifier;
 import org.openmrs.Patient;
 import org.openmrs.Person;
 import org.openmrs.api.PatientService;
 import org.openmrs.api.context.Context;
+import org.openmrs.api.db.hibernate.search.SearchAndEntityCollection;
+import org.openmrs.api.db.hibernate.search.SearchCreatedEvent;
+import org.openmrs.api.db.hibernate.search.SearchQueryContributor;
 import org.openmrs.module.datafilter.DataFilterConstants;
+import org.openmrs.module.datafilter.FullTextQueryCreatedEventListener;
 import org.openmrs.module.datafilter.TestConstants;
 import org.openmrs.module.datafilter.impl.api.DataFilterService;
 import org.openmrs.test.TestUtil;
@@ -53,7 +66,7 @@ public class PatientLocationBasedFilterTest extends BaseFilterTest {
 	@Before
 	public void before() {
 		executeDataSet(TestConstants.ROOT_PACKAGE_DIR + "patients.xml");
-		updateSearchIndex();
+		indexTestPatients();
 	}
 	
 	@Test
@@ -110,6 +123,34 @@ public class PatientLocationBasedFilterTest extends BaseFilterTest {
 		assertEquals(expCount, patientService.getPatients(IDENTIFIER_PREFIX).size());
 		assertEquals(expCount, patientService.getCountOfPatients(TELEPHONE_AREA_CODE).intValue());
 		assertEquals(expCount, patientService.getPatients(TELEPHONE_AREA_CODE).size());
+	}
+	
+	@Test
+	public void massIndexerShouldLoadPatientsWithoutAnInteractiveSession() {
+		Context.updateSearchIndex(PatientIdentifier.class);
+		assertTrue(Search.session(sf.getCurrentSession()).search(PatientIdentifier.class).where(f -> f.matchAll())
+		        .fetchTotalHitCount() > 0);
+	}
+	
+	@Test
+	public void searchShouldIntersectPatientAccessWithAnExistingRestriction() {
+		reloginAs("dyorke", "test");
+		SearchQueryContributor contributor = Mockito.mock(SearchQueryContributor.class);
+		// The user may see 1501 and 1503. Only 1501 is also allowed by the earlier contributor.
+		Mockito.when(contributor.getFinalPredicate())
+		        .thenReturn(f -> f.terms().field("patient.personId").matchingAny(1501, 1502).toPredicate());
+		SearchAndEntityCollection<PatientIdentifier> source = new SearchAndEntityCollection<>(contributor,
+		        Collections.singleton(PatientIdentifier.class));
+		new FullTextQueryCreatedEventListener().onApplicationEvent(new SearchCreatedEvent(source));
+		
+		ArgumentCaptor<Function<SearchPredicateFactory, SearchPredicate>> predicate = ArgumentCaptor
+		        .forClass(Function.class);
+		Mockito.verify(contributor).setFinalPredicate(predicate.capture());
+		SearchSession session = Search.session(sf.getCurrentSession());
+		SearchPredicateFactory factory = session.scope(PatientIdentifier.class).predicate();
+		assertEquals(Collections.singletonList(1501),
+		    session.search(PatientIdentifier.class).select(f -> f.field("patient.personId", Integer.class))
+		            .where(predicate.getValue().apply(factory)).fetchAllHits());
 	}
 	
 	@Test

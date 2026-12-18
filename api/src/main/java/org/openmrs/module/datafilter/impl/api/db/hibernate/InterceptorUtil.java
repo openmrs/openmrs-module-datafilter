@@ -13,6 +13,7 @@ import org.hibernate.FlushMode;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
 import org.openmrs.api.context.Context;
+import org.openmrs.api.db.AdministrationDAO;
 
 final class InterceptorUtil {
 	
@@ -29,7 +30,8 @@ final class InterceptorUtil {
 		final FlushMode flushMode = session.getHibernateFlushMode();
 		session.setHibernateFlushMode(FlushMode.MANUAL);
 		try {
-			return Context.getAdministrationService().getGlobalProperty(gpName);
+			// Core also loads entities during indexing, before a user session is authenticated.
+			return Context.getRegisteredComponent("adminDAO", AdministrationDAO.class).getGlobalProperty(gpName);
 		}
 		finally {
 			//reset

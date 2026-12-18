@@ -9,52 +9,27 @@
  */
 package org.openmrs.module.datafilter.impl;
 
-import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
+import java.util.stream.Collectors;
 
-import org.apache.lucene.queries.TermsFilter;
-import org.apache.lucene.search.CachingWrapperFilter;
-import org.apache.lucene.search.Filter;
-import org.apache.lucene.util.BytesRef;
-import org.hibernate.search.annotations.Factory;
+import org.hibernate.search.engine.search.predicate.SearchPredicate;
+import org.hibernate.search.engine.search.predicate.dsl.SearchPredicateFactory;
+import org.openmrs.module.datafilter.FullTextFilterPredicateProvider;
 
-/**
- * Full text Filter that can be applied to patient records and any domain objects that represent
- * patient clinical data e.g. Visits, Encounters, Obs, Orders etc.
- */
-public class PatientIdFullTextFilter {
+public class PatientIdFullTextFilter implements FullTextFilterPredicateProvider {
 	
-	private String field;
-	
-	private Set<String> patientIds;
-	
-	/**
-	 * Sets the field
-	 *
-	 * @param field the field to set
-	 */
-	public void setField(String field) {
-		this.field = field;
-	}
-	
-	/**
-	 * Sets the patientIds
-	 *
-	 * @param patientIds the patientIds to set
-	 */
-	public void setPatientIds(Set<String> patientIds) {
-		this.patientIds = patientIds;
-	}
-	
-	@Factory
-	public Filter getFilter() {
-		List<BytesRef> byteRefs = new ArrayList(patientIds.size());
-		for (String id : patientIds) {
-			byteRefs.add(new BytesRef(id));
+	@Override
+	public SearchPredicate createPredicate(SearchPredicateFactory factory, Map<String, Object> parameters) {
+		String field = (String) parameters.get("field");
+		Collection<?> ids = (Collection<?>) parameters.get("patientIds");
+		if (field == null || ids == null || ids.isEmpty()) {
+			return factory.matchNone().toPredicate();
 		}
 		
-		return new CachingWrapperFilter(new TermsFilter(field, byteRefs));
+		// Existing listeners supply strings. The embedded person ID is an Integer in Core 2.8.
+		List<Integer> patientIds = ids.stream().map(id -> Integer.valueOf(id.toString())).collect(Collectors.toList());
+		return factory.terms().field(field).matchingAny(patientIds).toPredicate();
 	}
-	
 }

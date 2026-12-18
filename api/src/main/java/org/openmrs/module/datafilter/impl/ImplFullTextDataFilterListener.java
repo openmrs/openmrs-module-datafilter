@@ -52,13 +52,8 @@ public class ImplFullTextDataFilterListener implements DataFilterListener {
 			return false;
 		}
 		
-		Collection<String> personIds = AccessUtil.getAccessiblePersonIds(Location.class);
-		if (personIds.isEmpty()) {
-			//If the user isn't granted access to patients at any basis, we add -1 because ids are all > 0,
-			//in theory the query will match no records if the user isn't granted access to any basis
-			personIds = Collections.singleton("-1");
-		}
-		
+		Collection<String> personIds = Context.isAuthenticated() ? AccessUtil.getAccessiblePersonIds(Location.class)
+		        : Collections.emptySet();
 		filterContext.setParameter("field",
 		    CLASS_FIELD_MAP.get(((FullTextDataFilterContext) filterContext).getEntityClass()));
 		

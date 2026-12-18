@@ -53,7 +53,6 @@ import org.hibernate.annotations.Filters;
 import org.hibernate.annotations.ParamDef;
 import org.hibernate.cfg.Environment;
 import org.hibernate.internal.util.xml.DTDEntityResolver;
-import org.hibernate.search.annotations.FullTextFilterDefs;
 import org.openmrs.api.APIException;
 import org.openmrs.api.context.Context;
 import org.openmrs.api.db.AdministrationDAO;
@@ -62,8 +61,6 @@ import org.openmrs.module.datafilter.annotations.FilterAnnotation;
 import org.openmrs.module.datafilter.annotations.FilterDefAnnotation;
 import org.openmrs.module.datafilter.annotations.FilterDefsAnnotation;
 import org.openmrs.module.datafilter.annotations.FiltersAnnotation;
-import org.openmrs.module.datafilter.annotations.FullTextFilterDefAnnotation;
-import org.openmrs.module.datafilter.annotations.FullTextFilterDefsAnnotation;
 import org.openmrs.module.datafilter.annotations.ParamDefAnnotation;
 import org.openmrs.module.datafilter.registration.FullTextFilterRegistration;
 import org.openmrs.module.datafilter.registration.HibernateFilterParameter;
@@ -162,17 +159,17 @@ public class Util {
 		return "true".equalsIgnoreCase(rows.get(0).get(0).toString().trim());
 	}
 	
-	protected static List<HibernateFilterRegistration> getHibernateFilterRegistrations() {
+	protected static synchronized List<HibernateFilterRegistration> getHibernateFilterRegistrations() {
 		if (hibernateFilterRegistrations == null) {
-			loadFilterRegistrations(true);
+			hibernateFilterRegistrations = loadFilterRegistrations("hibernate", HibernateFilterRegistration.class);
 		}
 		
 		return hibernateFilterRegistrations;
 	}
 	
-	protected static List<FullTextFilterRegistration> getFullTextFilterRegistrations() {
+	protected static synchronized List<FullTextFilterRegistration> getFullTextFilterRegistrations() {
 		if (fullTextFilterRegistrations == null) {
-			loadFilterRegistrations(false);
+			fullTextFilterRegistrations = loadFilterRegistrations("fulltext", FullTextFilterRegistration.class);
 		}
 		
 		return fullTextFilterRegistrations;
@@ -224,12 +221,8 @@ public class Util {
 			}
 		}
 		
-		//Register full text filters
-		for (FullTextFilterRegistration registration : getFullTextFilterRegistrations()) {
-			//Full text filters are added to one entity but can be enabled for any entity
-			registerFullTextFilter(registration.getTargetClasses().get(0), new FullTextFilterDefAnnotation(
-			        registration.getName(), registration.getImplClass(), registration.getCacheMode()));
-		}
+		// Validate full-text registrations before the first search.
+		getFullTextFilterRegistrations();
 		
 		Context.addConfigProperty(Environment.CURRENT_SESSION_CONTEXT_CLASS, DataFilterSessionContext.class.getName());
 		
@@ -252,19 +245,6 @@ public class Util {
 	}
 	
 	/**
-	 * Adds the specified {@link org.hibernate.search.annotations.FullTextFilterDef} annotation to the
-	 * specified class object.
-	 *
-	 * @param entityClass the class object to add the annotation
-	 * @param filterDefAnnotation the {@link org.hibernate.search.annotations.FullTextFilterDef}
-	 *            annotation to add
-	 */
-	protected static void registerFullTextFilter(Class<?> entityClass, FullTextFilterDefAnnotation filterDefAnnotation)
-	        throws ReflectiveOperationException {
-		addAnnotationToGroup(entityClass, FullTextFilterDefs.class, filterDefAnnotation);
-	}
-	
-	/**
 	 * Utility method that adds a grouped annotation to it's containing aggregate annotation.
 	 * 
 	 * @param entityClass the class that has the aggregate annotation
@@ -280,8 +260,6 @@ public class Util {
 				aggregateAnnotation = new FilterDefsAnnotation();
 			} else if (Filters.class.equals(aggregateAnnClass)) {
 				aggregateAnnotation = new FiltersAnnotation();
-			} else if (FullTextFilterDefs.class.equals(aggregateAnnClass)) {
-				aggregateAnnotation = new FullTextFilterDefsAnnotation();
 			}
 			
 			addAnnotationToClass(entityClass, aggregateAnnotation);
@@ -371,31 +349,8 @@ public class Util {
 		}
 	}
 	
-	/**
-	 * Loads the registered filters in the json files
-	 * 
-	 * @param isHibernate specifies whether hibernate or full text filters are the ones to load
-	 */
-	private static synchronized void loadFilterRegistrations(boolean isHibernate) {
-		if (log.isDebugEnabled()) {
-			log.debug("Loading " + (isHibernate ? "hibernate" : "full text") + " filter registrations");
-		}
-		
-		if (isHibernate) {
-			if (hibernateFilterRegistrations != null) {
-				return;
-			}
-			hibernateFilterRegistrations = new ArrayList<>();
-		} else {
-			if (fullTextFilterRegistrations != null) {
-				return;
-			}
-			fullTextFilterRegistrations = new ArrayList<>();
-		}
-		
-		//During openmrs Installation or upgrade, the thread context classloader is that of the webapp assigned
-		//by the servlet container which doesn't know about module resources, so we need to use the openmrs one.
-		//TODO See TRUNK-5678, when it is done then we can remove this logic
+	private static <T> List<T> loadFilterRegistrations(String directory, Class<T> registrationType) {
+		// During installation the servlet container's class loader cannot see module resources.
 		ClassLoader classLoader = OpenmrsClassLoader.getInstance();
 		PathMatchingResourcePatternResolver resourceResolver = new PathMatchingResourcePatternResolver(classLoader);
 		
@@ -406,28 +361,18 @@ public class Util {
 		TypeFactory typeFactory = mapper.getTypeFactory().withClassLoader(classLoader);
 		mapper.setTypeFactory(typeFactory);
 		
-		final String pathPattern = FILTER_PATH_PREFIX + (isHibernate ? "hibernate" : "fulltext") + FILTER_PATH_SUFFIX;
-		
+		List<T> registrations = new ArrayList<>();
+		String pathPattern = FILTER_PATH_PREFIX + directory + FILTER_PATH_SUFFIX;
+		JavaType classListType = typeFactory.constructCollectionType(List.class, registrationType);
 		try {
-			Resource[] resources = resourceResolver.getResources(pathPattern);
-			for (Resource resource : resources) {
-				Class<?> clazz = isHibernate ? HibernateFilterRegistration.class : FullTextFilterRegistration.class;
-				JavaType classListType = typeFactory.constructCollectionType(List.class, clazz);
-				if (isHibernate) {
-					hibernateFilterRegistrations.addAll(mapper.readValue(resource.getInputStream(), classListType));
-				} else {
-					fullTextFilterRegistrations.addAll(mapper.readValue(resource.getInputStream(), classListType));
-				}
+			for (Resource resource : resourceResolver.getResources(pathPattern)) {
+				registrations.addAll(mapper.readValue(resource.getInputStream(), classListType));
 			}
 		}
 		catch (IOException e) {
-			throw new APIException(
-			        "Failed to load some " + (isHibernate ? "hibernate" : "full text") + " filter registrations", e);
+			throw new APIException("Failed to load " + directory + " filter registrations", e);
 		}
-		
-		if (log.isDebugEnabled()) {
-			log.debug("Successfully loaded " + (isHibernate ? "hibernate" : "full text") + " filter registrations");
-		}
+		return registrations;
 	}
 	
 	/**

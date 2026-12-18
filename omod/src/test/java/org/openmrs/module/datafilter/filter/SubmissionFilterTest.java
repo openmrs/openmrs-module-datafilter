@@ -14,13 +14,11 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
+import org.mockito.junit.MockitoJUnitRunner;
 import org.openmrs.api.context.Context;
 import org.openmrs.module.datafilter.web.UserFormSubmissionHandler;
 import org.openmrs.web.WebConstants;
-import org.powermock.api.mockito.PowerMockito;
-import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.modules.junit4.PowerMockRunner;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -30,12 +28,12 @@ import java.io.IOException;
 
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
-import static org.mockito.MockitoAnnotations.initMocks;
 
-@PrepareForTest(Context.class)
-@RunWith(PowerMockRunner.class)
-@PowerMockIgnore({ "javax.management.*", "javax.xml.*", "org.xml.*", "org.w3c.*", "com.sun.org.apache.*" })
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class SubmissionFilterTest {
+	
+	@Mock
+	private MockedStatic<Context> contextMock;
 	
 	@Mock
 	private FilterChain filterChain;
@@ -51,11 +49,9 @@ public class SubmissionFilterTest {
 	
 	@Before
 	public void setUp() throws Exception {
-		initMocks(this);
 		httpServletRequest = new MockHttpServletRequest();
 		httpServletResponse = new MockHttpServletResponse();
 		
-		PowerMockito.mockStatic(Context.class);
 		submissionFilter = new SubmissionFilter();
 	}
 	

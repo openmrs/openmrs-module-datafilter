@@ -11,14 +11,11 @@ package org.openmrs.module.datafilter;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
-import static org.mockito.Matchers.any;
-import static org.mockito.Matchers.anyList;
-import static org.mockito.Matchers.eq;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 import java.io.File;
 import java.util.Collections;
@@ -29,33 +26,22 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import org.hamcrest.Matchers;
-import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
-import org.mockito.MockitoAnnotations;
+import org.mockito.MockedStatic;
+import org.mockito.junit.MockitoJUnitRunner;
 import org.openmrs.module.datafilter.registration.HibernateFilterRegistration;
-import org.openmrs.util.OpenmrsClassLoader;
-import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.modules.junit4.PowerMockRunner;
-import org.powermock.reflect.Whitebox;
-import org.slf4j.Logger;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
+import org.springframework.test.util.ReflectionTestUtils;
 
-@RunWith(PowerMockRunner.class)
-@PowerMockIgnore({ "javax.management.*", "javax.xml.*", "org.xml.*", "org.w3c.*", "com.sun.org.apache.*" })
-@PrepareForTest({ Util.class, OpenmrsClassLoader.class })
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class DataFilterSessionFactoryBeanTest {
 	
 	@Mock
-	private Logger mockLogger;
-	
-	@Mock
-	private OpenmrsClassLoader mockClassLoader;
+	private MockedStatic<Util> utilMock;
 	
 	private DataFilterSessionFactoryBean sessionFactoryBean;
 	
@@ -65,33 +51,19 @@ public class DataFilterSessionFactoryBeanTest {
 	
 	private static class Module2Entity {}
 	
-	private AutoCloseable mocksClosable = null;
-	
 	@Before
 	public void setup() {
 		sessionFactoryBean = new DataFilterSessionFactoryBean();
-		
-		mocksClosable = MockitoAnnotations.openMocks(this);
-		mockStatic(Util.class);
-		mockStatic(OpenmrsClassLoader.class);
-		Whitebox.setInternalState(DataFilterSessionFactoryBean.class, Logger.class, mockLogger);
-	}
-	
-	@After
-	public void tearDown() throws Exception {
-		if (mocksClosable != null) {
-			mocksClosable.close();
-		}
 	}
 	
 	@Test
 	public void setMappingResources_shouldDoNothingIfNoModuleFilterRegistrationsAreFound() {
-		when(mockLogger.isDebugEnabled()).thenReturn(true);
 		when(Util.getClassFiltersMap()).thenReturn(Collections.emptyMap());
 		
-		sessionFactoryBean.setMappingResources();
+		sessionFactoryBean.setMappingResources("original.hbm.xml");
 		
-		verify(mockLogger, times(1)).debug("No registered filters found for hbm files");
+		assertEquals(Collections.singleton("original.hbm.xml"),
+		    ReflectionTestUtils.getField(sessionFactoryBean, "mappingResources"));
 	}
 	
 	@Test
@@ -102,7 +74,7 @@ public class DataFilterSessionFactoryBeanTest {
 		final String filteredResourcesLocation = "/some/path";
 		final Set<String> mappingResources = Stream
 		        .of(module1EntityHbmFile, module1UnFilteredEntityHbmFile, module2EntityHbmFile).collect(Collectors.toSet());
-		Whitebox.setInternalState(sessionFactoryBean, "mappingResources", mappingResources);
+		ReflectionTestUtils.setField(sessionFactoryBean, "mappingResources", mappingResources);
 		Map<Class<?>, List<HibernateFilterRegistration>> classFiltersMap = new HashMap<>();
 		List<HibernateFilterRegistration> module1EntityFilters = Collections
 		        .singletonList(mock(HibernateFilterRegistration.class));
@@ -115,11 +87,6 @@ public class DataFilterSessionFactoryBeanTest {
 		when(Util.getMappedClassName(module1EntityHbmFile)).thenReturn(Module1Entity.class.getName());
 		when(Util.getMappedClassName(module1UnFilteredEntityHbmFile)).thenReturn(UnfilteredModule1Entity.class.getName());
 		when(Util.getMappedClassName(module2EntityHbmFile)).thenReturn(Module2Entity.class.getName());
-		when(OpenmrsClassLoader.getInstance()).thenReturn(mockClassLoader);
-		when(mockClassLoader.loadClass(Module1Entity.class.getName())).thenReturn((Class) Module1Entity.class);
-		when(mockClassLoader.loadClass(UnfilteredModule1Entity.class.getName()))
-		        .thenReturn((Class) UnfilteredModule1Entity.class);
-		when(mockClassLoader.loadClass(Module2Entity.class.getName())).thenReturn((Class) Module2Entity.class);
 		String expectedModule1ResourcePath = filteredResourcesLocation + "/" + module1EntityHbmFile;
 		File newModule1EntityHbmFile = mock(File.class);
 		when(newModule1EntityHbmFile.getAbsolutePath()).thenReturn(expectedModule1ResourcePath);
@@ -133,7 +100,7 @@ public class DataFilterSessionFactoryBeanTest {
 		
 		sessionFactoryBean.setMappingResources(mappingResources.toArray(new String[] {}));
 		
-		Resource[] mappingLocations = Whitebox.getInternalState(sessionFactoryBean, "mappingLocations");
+		Resource[] mappingLocations = (Resource[]) ReflectionTestUtils.getField(sessionFactoryBean, "mappingLocations");
 		assertEquals(2, mappingLocations.length);
 		assertNotNull(Stream.of(mappingLocations)
 		        .filter(r -> ((FileSystemResource) r).getPath().equals(expectedModule1ResourcePath)).findFirst().get());

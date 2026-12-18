@@ -41,10 +41,11 @@ public abstract class BaseFilterTest extends BaseModuleContextSensitiveTest {
 	protected void reloginAs(String username, String password) {
 		Context.logout();
 		Context.authenticate(new UsernamePasswordCredentials(username, password));
+		// Core 2.8 reads identifier padding and provider match settings during searches.
+		Context.addProxyPrivilege(PrivilegeConstants.GET_GLOBAL_PROPERTIES);
 	}
 	
-	@Override
-	public void updateSearchIndex() {
+	protected void indexTestPatients() {
 		//Disable the interceptor so we can update the search index
 		String originalValue = null;
 		Context.addProxyPrivilege(PrivilegeConstants.MANAGE_GLOBAL_PROPERTIES);

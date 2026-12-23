@@ -12,6 +12,7 @@ package org.openmrs.module.datafilter.impl.api.db.hibernate;
 import java.io.Serializable;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.ArrayUtils;
 import org.hibernate.EmptyInterceptor;
@@ -24,7 +25,6 @@ import org.openmrs.Patient;
 import org.openmrs.Person;
 import org.openmrs.User;
 import org.openmrs.Visit;
-import org.openmrs.api.APIException;
 import org.openmrs.api.context.Context;
 import org.openmrs.api.context.ContextAuthenticationException;
 import org.openmrs.api.context.Daemon;
@@ -50,7 +50,8 @@ public class AccessInterceptor extends EmptyInterceptor {
 	
 	protected static final Map<Class<?>, String> encTypeBasedClassAndFiltersMap;
 	
-	protected static final String SEARCH_LOADER_THREAD_NAME_PREFIX = "Hibernate Search: entityloader";
+	private static final Pattern SEARCH_6_ENTITY_LOADER = Pattern
+	        .compile("Hibernate Search - Mass indexing - .+ - Entity loading - [0-9]+");
 	
 	static {
 		locationBasedClassAndFiltersMap = new HashMap();
@@ -75,32 +76,11 @@ public class AccessInterceptor extends EmptyInterceptor {
 			if (log.isTraceEnabled()) {
 				log.trace("Skipping AccessInterceptor for daemon thread");
 			}
+		} else if (!Context.isSessionOpen() && SEARCH_6_ENTITY_LOADER.matcher(Thread.currentThread().getName()).matches()) {
+			// Search 6 mass indexers load entities without an OpenMRS user context.
+			log.trace("Skipping AccessInterceptor for Hibernate Search 6 entity loader");
 		} else {
-			boolean isAuthenticated = false;
-			
-			try {
-				if (Context.isAuthenticated()) {
-					isAuthenticated = true;
-				}
-			}
-			catch (APIException e) {
-				//Ignore
-			}
-			
-			boolean isSearchIndexLoaderThread = false;
-			if (!isAuthenticated) {
-				if (Thread.currentThread().getName().startsWith(SEARCH_LOADER_THREAD_NAME_PREFIX)) {
-					//Allow an entity being loaded from a thread created by the hibernate indexer since there will ne no
-					//UserContext object on the current thread otherwise an exception would be thrown.
-					isSearchIndexLoaderThread = true;
-				}
-			}
-			
-			if (isSearchIndexLoaderThread) {
-				if (log.isTraceEnabled()) {
-					log.trace("Skipping AccessInterceptor for hibernate search entity loader");
-				}
-			} else if (Context.getAuthenticatedUser() != null && Context.getAuthenticatedUser().isSuperUser()) {
+			if (Context.getAuthenticatedUser() != null && Context.getAuthenticatedUser().isSuperUser()) {
 				if (log.isTraceEnabled()) {
 					log.trace("Skipping AccessInterceptor for super user");
 				}

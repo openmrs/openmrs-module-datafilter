@@ -300,9 +300,17 @@ public class AccessInterceptorTest {
 	}
 	
 	@Test
-	public void onLoad_shouldPassWhenLoadingAnEntityFromAHibernateSearchIndexLoaderThread() {
-		Thread.currentThread().setName(AccessInterceptor.SEARCH_LOADER_THREAD_NAME_PREFIX + "-test");
-		interceptor.onLoad(new Encounter(), null, null, null, null);
+	public void onLoad_shouldPassWhenLoadingAnEntityFromAHibernateSearch6IndexLoaderThread() {
+		Thread.currentThread().setName("Hibernate Search - Mass indexing - PatientIdentifier - Entity loading - 1");
+		interceptor.onLoad(new Patient(), 101, null, null, null);
 	}
 	
+	@Test
+	public void onLoad_shouldCheckAccessInAnOpenSessionEvenWithASearch6LoaderThreadName() {
+		Thread.currentThread().setName("Hibernate Search - Mass indexing - PatientIdentifier - Entity loading - 1");
+		when(Context.isSessionOpen()).thenReturn(true);
+		when(Context.getAuthenticatedUser()).thenReturn(new User(1));
+		ee.expect(ContextAuthenticationException.class);
+		interceptor.onLoad(new Patient(), 101, null, null, null);
+	}
 }

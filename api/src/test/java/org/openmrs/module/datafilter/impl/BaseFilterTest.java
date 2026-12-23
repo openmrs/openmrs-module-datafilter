@@ -45,6 +45,19 @@ public abstract class BaseFilterTest extends BaseModuleContextSensitiveTest {
 	
 	@Override
 	public void updateSearchIndex() {
+		// OpenMRS 2.8 also rebuilds the index before roles and users have been loaded.
+		if (!Context.isAuthenticated()) {
+			// The access interceptor reads strict mode when Search loads embedded patients.
+			Context.addProxyPrivilege(PrivilegeConstants.GET_GLOBAL_PROPERTIES);
+			try {
+				super.updateSearchIndex();
+			}
+			finally {
+				Context.removeProxyPrivilege(PrivilegeConstants.GET_GLOBAL_PROPERTIES);
+			}
+			return;
+		}
+		
 		//Disable the interceptor so we can update the search index
 		String originalValue = null;
 		Context.addProxyPrivilege(PrivilegeConstants.MANAGE_GLOBAL_PROPERTIES);

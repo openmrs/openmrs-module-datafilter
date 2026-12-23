@@ -9,52 +9,30 @@
  */
 package org.openmrs.module.datafilter.impl;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Set;
+import java.util.Collection;
+import java.util.stream.Collectors;
 
-import org.apache.lucene.queries.TermsFilter;
-import org.apache.lucene.search.CachingWrapperFilter;
-import org.apache.lucene.search.Filter;
-import org.apache.lucene.util.BytesRef;
-import org.hibernate.search.annotations.Factory;
+import org.hibernate.search.engine.search.predicate.SearchPredicate;
+import org.hibernate.search.engine.search.predicate.dsl.SearchPredicateFactory;
+import org.openmrs.module.datafilter.FullTextFilter;
 
-/**
- * Full text Filter that can be applied to patient records and any domain objects that represent
- * patient clinical data e.g. Visits, Encounters, Obs, Orders etc.
- */
-public class PatientIdFullTextFilter {
+public class PatientIdFullTextFilter implements FullTextFilter {
 	
 	private String field;
 	
-	private Set<String> patientIds;
+	private Collection<Integer> patientIds;
 	
-	/**
-	 * Sets the field
-	 *
-	 * @param field the field to set
-	 */
 	public void setField(String field) {
 		this.field = field;
 	}
 	
-	/**
-	 * Sets the patientIds
-	 *
-	 * @param patientIds the patientIds to set
-	 */
-	public void setPatientIds(Set<String> patientIds) {
-		this.patientIds = patientIds;
+	public void setPatientIds(Collection<String> patientIds) {
+		// OpenMRS indexes the embedded person ID as an integer in Hibernate Search 6.
+		this.patientIds = patientIds.stream().map(Integer::valueOf).collect(Collectors.toList());
 	}
 	
-	@Factory
-	public Filter getFilter() {
-		List<BytesRef> byteRefs = new ArrayList(patientIds.size());
-		for (String id : patientIds) {
-			byteRefs.add(new BytesRef(id));
-		}
-		
-		return new CachingWrapperFilter(new TermsFilter(field, byteRefs));
+	@Override
+	public SearchPredicate getFilter(SearchPredicateFactory factory) {
+		return factory.terms().field(field).matchingAny(patientIds).toPredicate();
 	}
-	
 }

@@ -13,8 +13,6 @@ public class FullTextFilterRegistration extends FilterRegistration<FilterParamet
 	
 	private Class implClass;
 	
-	private String cacheMode;
-	
 	/**
 	 * Gets the implClass
 	 *
@@ -32,23 +30,4 @@ public class FullTextFilterRegistration extends FilterRegistration<FilterParamet
 	public void setImplClass(Class implClass) {
 		this.implClass = implClass;
 	}
-	
-	/**
-	 * Gets the cacheMode
-	 *
-	 * @return the cacheMode
-	 */
-	public String getCacheMode() {
-		return cacheMode;
-	}
-	
-	/**
-	 * Sets the cacheMode
-	 *
-	 * @param cacheMode the cacheMode to set
-	 */
-	public void setCacheMode(String cacheMode) {
-		this.cacheMode = cacheMode;
-	}
-	
 }

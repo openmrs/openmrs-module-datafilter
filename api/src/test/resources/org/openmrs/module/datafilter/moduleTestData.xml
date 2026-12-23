@@ -46,6 +46,8 @@
     <privilege privilege="ByPass Data Filters" description="Any user with this privilege bypasses all configured data filters" uuid="ab90cb6d-c291-46c8-8d3a-96dc33d188fc" />
     <privilege privilege="Get Encounters" description="Can View Encounters" uuid="ae80cb6d-c291-46c8-8d3a-96dc33d188fc" />
     <privilege privilege="Get Patients" description="Can View Patients" uuid="be80cb6d-c291-46c8-8d3a-96dc33d188fc" />
+    <privilege privilege="Get Privileges" description="Read test privileges" uuid="4c667b81-015b-40d9-ad5c-ce4fed65291c" />
+    <privilege privilege="Get Global Properties" description="Read search configuration" uuid="f4db5d8c-1054-4a00-aba4-f78770c71dc3" />
     <privilege privilege="Get Observations" description="Can View Observations" uuid="ce80cb6d-c291-46c8-8d3a-96dc33d188fc" />
     <privilege privilege="Get Visits" description="Can View Visits" uuid="de80cb6d-c291-46c8-8d3a-96dc33d188fc" />
     <privilege privilege="Get Users" description="Can View Users" uuid="ee80cb6d-c291-46c8-8d3a-96dc33d188fc" />
@@ -57,6 +59,8 @@
 
     <role_privilege role="Physician" privilege="Get Encounters" />
     <role_privilege role="Physician" privilege="Get Patients" />
+    <role_privilege role="Physician" privilege="Get Privileges" />
+    <role_privilege role="Anonymous" privilege="Get Global Properties" />
     <role_privilege role="Physician" privilege="Get Observations" />
     <role_privilege role="Physician" privilege="Get Visits" />
     <role_privilege role="Physician" privilege="Get Users" />

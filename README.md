@@ -3,9 +3,11 @@ Provides a mechanism for filtering persistent data as a way to restrict access t
 
 Documentation for this module can be found [on the Wiki](https://wiki.openmrs.org/display/docs/Data+Filter).
 
-## Core Compatibility
+## Building for OpenMRS 2.8.8
 
-| OpenMRS Core  | Data Filter |
-|---------------|-------------|
-| `[2.3.1 - 2.3.5)` | `[1.x.x)`    |
-| `[2.4.0, )`      | `[2.x.x, )`    |
+Run `mvn clean verify` with JDK 11. The OMOD is written to `omod/target/`.
+OpenMRS supplies Hibernate Search 6 and Lucene 8.
+
+Custom full-text filters must implement `org.openmrs.module.datafilter.FullTextFilter`.
+Keep the JSON registration and parameter setters, remove `cacheMode`, and return
+a Hibernate Search predicate from `getFilter`.

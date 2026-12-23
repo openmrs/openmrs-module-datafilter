@@ -22,6 +22,7 @@ import java.util.Date;
 import java.util.List;
 
 import org.hamcrest.Matchers;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -73,6 +74,14 @@ public class PatientLocationLinkingInterceptorTest extends BaseModuleContextSens
 	@Before
 	public void setup() {
 		enableInterceptor();
+	}
+	
+	@After
+	public void resetTestDatabase() {
+		// These tests commit patients that would otherwise remain in the next test class.
+		if (useInMemoryDatabase()) {
+			deleteAllData();
+		}
 	}
 	
 	private void enableInterceptor() {
